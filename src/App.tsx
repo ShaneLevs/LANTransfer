@@ -20,10 +20,13 @@ export default function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("desktop");
+  // 版本前置门：不满足最低版本时不进入插件功能，只展示升级提示
+  const versionInfo = window.services?.getVersionInfo();
 
   useEffect(() => {
     const services = window.services;
     if (!services) return;
+    if (!services.getVersionInfo().supported) return;
     try {
       setState(services.getState());
       setError("");
@@ -47,6 +50,25 @@ export default function App() {
           <AlertTitle>未检测到 uTools 运行环境</AlertTitle>
           <AlertDescription>
             请通过 uTools 开发者工具打开该插件应用，否则无法调用本地能力。
+          </AlertDescription>
+        </Alert>
+        {toaster}
+      </div>
+    );
+  }
+
+  if (versionInfo && !versionInfo.supported) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background p-6 text-foreground">
+        <Alert variant="destructive" className="max-w-md">
+          <AlertCircle />
+          <AlertTitle>请升级 uTools</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>{versionInfo.message}</p>
+            <p className="text-muted-foreground">
+              本插件应用要求 uTools {versionInfo.required} 或更高版本
+              {versionInfo.current ? `，当前版本 ${versionInfo.current}` : "，当前版本未知"}。
+            </p>
           </AlertDescription>
         </Alert>
         {toaster}

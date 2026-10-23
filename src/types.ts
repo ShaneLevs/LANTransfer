@@ -66,7 +66,18 @@ export interface ShareResult {
   skipped: number;
 }
 
+export interface VersionInfo {
+  /** 当前 uTools 客户端版本，读取不到时为空字符串 */
+  current: string;
+  /** 插件要求的最低 uTools 版本 */
+  required: string;
+  supported: boolean;
+  /** 不满足要求时的提示文案，满足时为空字符串 */
+  message: string;
+}
+
 export interface Services {
+  getVersionInfo(): VersionInfo;
   getState(): AppState;
   subscribe(callback: (state: AppState) => void): () => void;
   startServer(): Promise<AppState>;

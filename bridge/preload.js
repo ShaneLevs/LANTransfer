@@ -11,6 +11,55 @@ const ROOT_DIR = __dirname;
 const LAN_DIR = path.join(ROOT_DIR, "lan");
 const PRUNE_INTERVAL = 30 * 60 * 1000;
 
+/** 插件要求的最低 uTools 客户端版本（utools.getAppVersion 返回值） */
+const MIN_APP_VERSION = "8.0.0";
+
+/** 解析主次修订号，无法解析时返回 null */
+function parseVersion(raw) {
+  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(String(raw == null ? "" : raw).trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2] || 0), Number(match[3] || 0)];
+}
+
+function compareVersion(left, right) {
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    const a = left[i] || 0;
+    const b = right[i] || 0;
+    if (a !== b) return a > b ? 1 : -1;
+  }
+  return 0;
+}
+
+/** 读取 uTools 客户端版本；老版本没有该 API 时返回空字符串 */
+function readAppVersion() {
+  try {
+    if (typeof utools.getAppVersion !== "function") return "";
+    return String(utools.getAppVersion() || "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 版本前置门：utools.getAppVersion() 是唯一可查的版本来源，
+ * 拿不到版本号时无法确认运行环境，按不满足要求处理，避免在未知版本上继续运行。
+ */
+function versionGate() {
+  const current = readAppVersion();
+  const parsed = parseVersion(current);
+  const supported = parsed ? compareVersion(parsed, parseVersion(MIN_APP_VERSION)) >= 0 : false;
+  let message = "";
+  if (!supported) {
+    message = parsed
+      ? `当前 uTools 版本 ${current} 过低，请升级到 ${MIN_APP_VERSION} 或更高版本后重新打开本插件应用。`
+      : `未获取到 uTools 版本，请升级到 ${MIN_APP_VERSION} 或更高版本后重新打开本插件应用。`;
+  }
+  return { current, required: MIN_APP_VERSION, supported, message };
+}
+
+const version = versionGate();
+
 /** 兼容同步与异步两种返回形式 */
 function resolveResult(value) {
   return value && typeof value.then === "function" ? value : Promise.resolve(value);
@@ -34,6 +83,9 @@ let setupError = null;
 const listeners = new Set();
 
 function snapshot() {
+  if (!version.supported) {
+    throw new Error(version.message);
+  }
   if (setupError) {
     throw new Error(`插件初始化失败：${setupError.message || setupError}`);
   }
@@ -163,6 +215,9 @@ async function clearScope(scope) {
 }
 
 const services = {
+  /** 版本前置门信息：由 preload 在 window 挂载时求值一次 */
+  getVersionInfo: () => ({ ...version }),
+
   getState: () => snapshot(),
 
   subscribe(callback) {
@@ -354,22 +409,33 @@ function setup() {
     afterShare(true);
   }, PRUNE_INTERVAL);
 
-  utools.onPluginEnter(({ type, payload }) => {
-    try {
-      handleMatchEnter(type, payload);
-    } catch (error) {
-      utools.showNotification(`操作失败：${error.message || error}`);
-    }
-  });
 }
 
 // 先把桥接接口挂到 window，再执行初始化：即使初始化抛错，前端也能拿到 window.services
 // 并看到具体错误，而不是一个空白界面（preload 顶层抛错会中断后面的所有代码）
 window.services = services;
 
-try {
-  setup();
-} catch (error) {
-  setupError = error;
-  console.error("[LANTransfer] 初始化失败", error);
+// 匹配指令的入口与版本门无关，始终注册：版本过低时直接提示升级，而不是静默无反应
+utools.onPluginEnter(({ type, payload }) => {
+  if (!version.supported) {
+    utools.showNotification(version.message);
+    return;
+  }
+  try {
+    handleMatchEnter(type, payload);
+  } catch (error) {
+    utools.showNotification(`操作失败：${error.message || error}`);
+  }
+});
+
+if (!version.supported) {
+  // 版本前置门：老版本 uTools 上不初始化本地服务，避免继续调用不兼容的 API
+  console.warn("[LANTransfer] uTools 版本过低，已跳过初始化", version);
+} else {
+  try {
+    setup();
+  } catch (error) {
+    setupError = error;
+    console.error("[LANTransfer] 初始化失败", error);
+  }
 }
