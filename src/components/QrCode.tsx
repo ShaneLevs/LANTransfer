@@ -2,18 +2,8 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { cn } from "cn";
 
-/** 用当前主题色在 canvas 上生成二维码 */
+/** 二维码固定使用深色码点、白色底；反色码点会降低识别率，深色主题下同样保持深码点 */
 export function QrCode({ value, size = 132, className = "" }: { value: string; size?: number; className?: string }) {
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setDark(mq.matches);
-    onChange();
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
   const [dataUrl, setDataUrl] = useState("");
 
   useEffect(() => {
@@ -22,7 +12,7 @@ export function QrCode({ value, size = 132, className = "" }: { value: string; s
       width: size * 2,
       margin: 1,
       errorCorrectionLevel: "M",
-      color: { dark: dark ? "#f4f4f5" : "#18181b", light: "#ffffff" },
+      color: { dark: "#18181b", light: "#ffffff" },
     })
       .then((url) => {
         if (!cancelled) setDataUrl(url);
@@ -33,7 +23,7 @@ export function QrCode({ value, size = 132, className = "" }: { value: string; s
     return () => {
       cancelled = true;
     };
-  }, [value, size, dark]);
+  }, [value, size]);
 
   return (
     <div className={cn("rounded-md bg-white p-1.5 shadow-sm ring-1 ring-black/5", className)}>
